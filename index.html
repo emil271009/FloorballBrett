@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Floorball-Taktik-Board</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: #dfe5ea; color: #222;
+    -webkit-user-select: none; user-select: none;
+    overscroll-behavior: none;
+  }
+  #bar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px;
+    padding: 8px 12px; background: #fff; border-bottom: 1px solid #b9c3cc;
+  }
+  .group { display: flex; align-items: center; gap: 8px; }
+  .group-label { font-size: 12px; color: #667; margin-right: 2px; }
+  button.tool, .item {
+    width: 56px; height: 56px; padding: 0;
+    border: 2px solid #b9c3cc; border-radius: 10px; background: #f7f9fa;
+    display: flex; align-items: center; justify-content: center;
+    touch-action: none; cursor: pointer;
+  }
+  button.tool { width: auto; min-width: 56px; padding: 0 12px; font: inherit; font-size: 14px; gap: 8px; touch-action: manipulation; }
+  button.tool.active { border-color: #1f5fbf; background: #e3edfb; }
+  .item { cursor: grab; }
+  .item svg, button.tool svg { display: block; }
+  #boardWrap { flex: 1; min-height: 0; display: flex; padding: 8px; }
+  #board { width: 100%; height: 100%; touch-action: none; display: block; }
+  #board.draw { cursor: crosshair; }
+  #board.erase { cursor: pointer; }
+  #linesLayer .hit { pointer-events: none; }
+  #board.erase #linesLayer .hit { pointer-events: stroke; }
+  button.act { width: auto; min-width: 56px; padding: 0 14px; height: 56px; border: 2px solid #b9c3cc; border-radius: 10px; background: #f7f9fa; font: inherit; font-size: 14px; cursor: pointer; touch-action: manipulation; }
+  button.act:disabled { opacity: 0.4; cursor: default; }
+  .name-field { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+  .name-field input { width: 130px; height: 40px; padding: 0 8px; font: inherit; font-size: 15px; border: 2px solid #b9c3cc; border-radius: 8px; -webkit-user-select: text; user-select: text; }
+</style>
+</head>
+<body>
+
+<div id="bar">
+  <div class="group">
+    <span class="group-label">Werkzeug</span>
+    <button class="tool active" data-mode="move" title="Spieler verschieben">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg>
+      Verschieben
+    </button>
+    <button class="tool" data-mode="run" title="Laufweg (durchgezogen)">
+      <svg width="40" height="24" viewBox="0 0 40 24"><path d="M3 18 C14 18 20 6 33 6" fill="none" stroke="#222" stroke-width="2.5" stroke-linecap="round"/><polygon points="38,5 30,1.5 30,10.5" fill="#222"/></svg>
+      Laufweg
+    </button>
+    <button class="tool" data-mode="ball" title="Ballweg (gepunktet)">
+      <svg width="40" height="24" viewBox="0 0 40 24"><path d="M3 18 C14 18 20 6 33 6" fill="none" stroke="#222" stroke-width="3" stroke-linecap="round" stroke-dasharray="0.1 6"/><polygon points="38,5 30,1.5 30,10.5" fill="#222"/></svg>
+      Ballweg
+    </button>
+    <button class="tool" data-mode="erase" title="Linie löschen (Linie antippen)">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>
+      Linie löschen
+    </button>
+  </div>
+
+  <div class="group">
+    <button class="act" id="undo" title="Letzte Aktion rückgängig">↶ Rückgängig</button>
+    <button class="act" id="reset" title="Alles vom Feld entfernen">Reset</button>
+  </div>
+
+  <div class="group">
+    <label class="name-field"><span style="color:#2468d8">●</span><input id="nameBlue" type="text" placeholder="Team Blau" maxlength="24"></label>
+    <label class="name-field"><span style="color:#d62c2c">✖</span><input id="nameRed" type="text" placeholder="Team Rot" maxlength="24"></label>
+  </div>
+
+  <div class="group">
+    <span class="group-label">Auf das Feld ziehen</span>
+    <div class="item" data-type="blue" title="Spieler blau">
+      <svg width="36" height="36" viewBox="-1 -1 2 2"><circle r="0.8" fill="#2468d8" stroke="#123a80" stroke-width="0.12"/></svg>
+    </div>
+    <div class="item" data-type="red" title="Spieler rot">
+      <svg width="36" height="36" viewBox="-1 -1 2 2"><path d="M-0.7-0.7L0.7 0.7M0.7-0.7L-0.7 0.7" stroke="#d62c2c" stroke-width="0.34" stroke-linecap="round"/></svg>
+    </div>
+    <div class="item" data-type="ball" title="Ball">
+      <svg width="36" height="36" viewBox="-1 -1 2 2"><circle r="0.55" fill="#2fb52f" stroke="#176117" stroke-width="0.12"/></svg>
+    </div>
+    <div class="item" data-type="cone" title="Hütchen">
+      <svg width="36" height="36" viewBox="-1 -1 2 2"><polygon points="0,-0.8 0.75,0.65 -0.75,0.65" fill="#ff4fa3" stroke="#a3226a" stroke-width="0.12" stroke-linejoin="round"/></svg>
+    </div>
+  </div>
+</div>
+
+<div id="boardWrap">
+  <!-- Koordinaten in Metern: Spielfeld 40 x 20, 1 m Rand ringsum -->
+  <svg id="board" viewBox="-1 -2 42 23" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg"></svg>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.getElementById('board');
+
+  // ---------- Hilfsfunktionen ----------
+  function el(name, attrs, parent) {
+    const e = document.createElementNS(NS, name);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function toField(evt) {
+    const pt = svg.createSVGPoint();
+    pt.x = evt.clientX; pt.y = evt.clientY;
+    const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+    return { x: p.x, y: p.y };
+  }
+  function overBoard(evt) {
+    const r = svg.getBoundingClientRect();
+    return evt.clientX >= r.left && evt.clientX <= r.right &&
+           evt.clientY >= r.top && evt.clientY <= r.bottom;
+  }
+
+  // ---------- Spielfeld ----------
+  const L = 40, W = 20;          // Feldmaße
+  const GOAL_LINE = 2.85;        // Abstand Torlinie zur kurzen Bande
+  const LINE = '#33414d';
+  const field = el('g', {}, svg);
+  el('rect', { x: -0.5, y: -0.5, width: L + 1, height: W + 1, rx: 4, fill: '#cfd8df' }, field);
+  el('rect', { x: 0, y: 0, width: L, height: W, rx: 3.5, fill: '#f3f6f8', stroke: '#5b6a77', 'stroke-width': 0.3 }, field);
+  el('line', { x1: L / 2, y1: 0, x2: L / 2, y2: W, stroke: LINE, 'stroke-width': 0.08 }, field);
+
+  function cross(x, y, s) {
+    el('path', { d: `M${x - s} ${y}H${x + s}M${x} ${y - s}V${y + s}`, stroke: LINE, 'stroke-width': 0.1, fill: 'none' }, field);
+  }
+
+  // Mittelpunkt
+  el('circle', { cx: L / 2, cy: W / 2, r: 0.2, fill: LINE }, field);
+
+  // beide Hälften, die rechte gespiegelt
+  [false, true].forEach(function (mirror) {
+    const g = el('g', mirror ? { transform: `translate(${L} 0) scale(-1 1)` } : {}, field);
+    const gl = GOAL_LINE, cy = W / 2;
+    // Torlinie
+    el('line', { x1: gl, y1: 0, x2: gl, y2: W, stroke: LINE, 'stroke-width': 0.06, opacity: 0.6 }, g);
+    // Torraum 4 x 5 m: Hinterkante = Rückseite des Tors, das Tor steht innerhalb des Rechtecks
+    el('rect', { x: gl - 0.65, y: cy - 2.5, width: 4, height: 5, fill: 'none', stroke: LINE, 'stroke-width': 0.08 }, g);
+    // kleiner Strafraum 1 x 2,5 m, direkt vor dem Tor (ab Torlinie)
+    el('rect', { x: gl, y: cy - 1.25, width: 1, height: 2.5, fill: 'none', stroke: LINE, 'stroke-width': 0.08 }, g);
+    // Tor: 1,60 m breit, 0,65 m tief, hinter der Torlinie
+    el('path', { d: `M${gl} ${cy - 0.8}H${gl - 0.65}V${cy + 0.8}H${gl}`, fill: '#ffffff', stroke: '#c23', 'stroke-width': 0.12, 'stroke-linejoin': 'round' }, g);
+    // äußere Anspielpunkte (1,5 m von den langen Banden, auf der Torlinie)
+    [1.5, W - 1.5].forEach(function (y) {
+      const x = gl; // Kreuz
+      el('path', { d: `M${x - 0.25} ${y}H${x + 0.25}M${x} ${y - 0.25}V${y + 0.25}`, stroke: LINE, 'stroke-width': 0.1, fill: 'none' }, g);
+    });
+  });
+
+  // ---------- Ebenen ----------
+  const linesLayer = el('g', { id: 'linesLayer', 'pointer-events': 'none' }, svg);
+  const objLayer = el('g', { id: 'objLayer' }, svg);
+
+  // ---------- Teamnamen (oben auf dem Board, nicht Teil von Rückgängig) ----------
+  const nameBlue = el('text', { x: 0.2, y: -1.05, 'font-size': 0.95, 'font-weight': 600, fill: '#123a80' }, svg);
+  const nameRed = el('text', { x: L - 0.2, y: -1.05, 'font-size': 0.95, 'font-weight': 600, fill: '#a11d1d', 'text-anchor': 'end' }, svg);
+  const nameInputs = { blue: document.getElementById('nameBlue'), red: document.getElementById('nameRed') };
+  function updateNames() {
+    nameBlue.textContent = '\u25CF ' + (nameInputs.blue.value.trim() || nameInputs.blue.placeholder);
+    nameRed.textContent = (nameInputs.red.value.trim() || nameInputs.red.placeholder) + ' \u2716';
+  }
+  try {
+    nameInputs.blue.value = localStorage.getItem('fb-name-blue') || '';
+    nameInputs.red.value = localStorage.getItem('fb-name-red') || '';
+  } catch (err) { /* localStorage nicht verfügbar */ }
+  ['blue', 'red'].forEach(function (t) {
+    nameInputs[t].addEventListener('input', function () {
+      updateNames();
+      try { localStorage.setItem('fb-name-' + t, nameInputs[t].value); } catch (err) { /* ignorieren */ }
+    });
+  });
+  updateNames();
+
+  // ---------- Verlauf (Rückgängig / Reset) ----------
+  const undoBtn = document.getElementById('undo');
+  const resetBtn = document.getElementById('reset');
+  function snapshot() { return linesLayer.innerHTML + '\u0001' + objLayer.innerHTML; }
+  const history = [snapshot()];
+  function updateButtons() {
+    undoBtn.disabled = history.length <= 1;
+    resetBtn.disabled = history[history.length - 1] === history[0];
+  }
+  function commit() {
+    const s = snapshot();
+    if (s === history[history.length - 1]) return; // nichts geändert
+    history.push(s);
+    updateButtons();
+  }
+  function restore(s) {
+    const parts = s.split('\u0001');
+    linesLayer.innerHTML = parts[0];
+    objLayer.innerHTML = parts[1];
+  }
+  undoBtn.addEventListener('click', function () {
+    if (history.length <= 1) return;
+    history.pop();
+    restore(history[history.length - 1]);
+    updateButtons();
+  });
+  resetBtn.addEventListener('click', function () {
+    linesLayer.innerHTML = '';
+    objLayer.innerHTML = '';
+    commit(); // per Rückgängig wieder herstellbar
+  });
+  updateButtons();
+
+  // ---------- Werkzeuge ----------
+  let mode = 'move';      // 'move' | 'run' | 'ball' | 'erase'
+  const modeBtns = document.querySelectorAll('button.tool');
+  modeBtns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      mode = b.dataset.mode;
+      modeBtns.forEach(function (x) { x.classList.toggle('active', x === b); });
+      svg.classList.toggle('draw', mode === 'run' || mode === 'ball');
+      svg.classList.toggle('erase', mode === 'erase');
+      objLayer.setAttribute('pointer-events', mode === 'move' ? 'auto' : 'none');
+    });
+  });
+
+  // Linie löschen: auf eine Linie tippen/klicken
+  linesLayer.addEventListener('pointerdown', function (e) {
+    if (mode !== 'erase') return;
+    const g = e.target.closest('g');
+    if (!g || g === linesLayer) return;
+    e.preventDefault();
+    g.remove();
+    commit();
+  });
+
+  // ---------- Objekte ----------
+  function createObject(type, pos) {
+    const g = el('g', { class: 'obj', 'data-type': type, transform: `translate(${pos.x} ${pos.y})`, style: 'cursor:grab' }, objLayer);
+    el('circle', { r: 1, fill: 'transparent' }, g); // größere Trefferfläche
+    switch (type) {
+      case 'blue':
+        el('circle', { r: 0.6, fill: '#2468d8', stroke: '#123a80', 'stroke-width': 0.1 }, g); break;
+      case 'red':
+        el('path', { d: 'M-0.55-0.55L0.55 0.55M0.55-0.55L-0.55 0.55', stroke: '#d62c2c', 'stroke-width': 0.22, 'stroke-linecap': 'round' }, g); break;
+      case 'ball':
+        el('circle', { r: 0.35, fill: '#2fb52f', stroke: '#176117', 'stroke-width': 0.08 }, g); break;
+      case 'cone':
+        el('polygon', { points: '0,-0.5 0.45,0.4 -0.45,0.4', fill: '#ff4fa3', stroke: '#a3226a', 'stroke-width': 0.08, 'stroke-linejoin': 'round' }, g); break;
+    }
+    return g;
+  }
+
+  // Vorhandene Objekte ziehen (Delegation, damit es nach Rückgängig weiter funktioniert)
+  objLayer.addEventListener('pointerdown', function (e) {
+    if (mode !== 'move') return;
+    const g = e.target.closest('.obj');
+    if (!g) return;
+    e.preventDefault();
+    const p = toField(e);
+    const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(g.getAttribute('transform'));
+    startDrag(e, g, { x: p.x - parseFloat(m[1]), y: p.y - parseFloat(m[2]) });
+  });
+
+  // Ziehen: gilt für neue Objekte (aus dem Vorrat) und vorhandene
+  function startDrag(e, g, offset) {
+    objLayer.appendChild(g); // nach vorne
+    const id = e.pointerId;
+    function move(ev) {
+      if (ev.pointerId !== id) return;
+      const p = toField(ev);
+      const x = Math.max(-0.8, Math.min(L + 0.8, p.x - offset.x));
+      const y = Math.max(-0.8, Math.min(W + 0.8, p.y - offset.y));
+      g.setAttribute('transform', `translate(${x} ${y})`);
+    }
+    function up(ev) {
+      if (ev.pointerId !== id) return;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      // Außerhalb des Boards (z. B. zurück in den Vorrat) = entfernen
+      if (!overBoard(ev)) g.remove();
+      commit();
+    }
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    move(e);
+  }
+
+  // Vorrat
+  document.querySelectorAll('.item').forEach(function (item) {
+    item.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      // Neues Objekt unter dem Finger erzeugen; vorerst ggf. außerhalb des Felds
+      const pt = svg.createSVGPoint();
+      pt.x = e.clientX; pt.y = e.clientY;
+      const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+      const g = createObject(item.dataset.type, { x: p.x, y: p.y });
+      startDrag(e, g, { x: 0, y: 0 });
+    });
+  });
+
+  // ---------- Linien zeichnen ----------
+  const MIN_STEP = 0.15;   // Mindestabstand zwischen Stützpunkten (m)
+  const MIN_LEN = 0.6;     // kürzere Linien werden verworfen
+  const ARROW = 0.9;       // Länge der Pfeilspitze (m)
+
+  svg.addEventListener('pointerdown', function (e) {
+    if (mode !== 'run' && mode !== 'ball') return;
+    e.preventDefault();
+    const id = e.pointerId;
+    const pts = [toField(e)];
+    const g = el('g', {}, linesLayer);
+    const path = el('path', {
+      fill: 'none', stroke: '#222', 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+      'stroke-width': mode === 'ball' ? 0.2 : 0.14,
+      'stroke-dasharray': mode === 'ball' ? '0.01 0.45' : 'none'
+    }, g);
+    // unsichtbare, breite Trefferfläche zum Löschen
+    const hit = el('path', { class: 'hit', fill: 'none', stroke: 'transparent', 'stroke-width': 1.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
+
+    function render() {
+      const d = 'M' + pts.map(function (p) { return p.x.toFixed(2) + ' ' + p.y.toFixed(2); }).join('L');
+      path.setAttribute('d', d);
+      hit.setAttribute('d', d);
+    }
+    function move(ev) {
+      if (ev.pointerId !== id) return;
+      const p = toField(ev), last = pts[pts.length - 1];
+      if (Math.hypot(p.x - last.x, p.y - last.y) >= MIN_STEP) { pts.push(p); render(); }
+    }
+    function up(ev) {
+      if (ev.pointerId !== id) return;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      let len = 0;
+      for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+      if (len < MIN_LEN) { g.remove(); return; }
+      // Pfeilrichtung aus dem letzten Stück (~ARROW m) bestimmen, das Rauschen glättet
+      const tip = pts[pts.length - 1];
+      let ref = pts[0];
+      for (let i = pts.length - 2; i >= 0; i--) {
+        if (Math.hypot(tip.x - pts[i].x, tip.y - pts[i].y) >= ARROW) { ref = pts[i]; break; }
+      }
+      const a = Math.atan2(tip.y - ref.y, tip.x - ref.x), hw = 0.38;
+      const bx = tip.x - Math.cos(a) * ARROW, by = tip.y - Math.sin(a) * ARROW;
+      const nx = -Math.sin(a) * hw, ny = Math.cos(a) * hw;
+      el('polygon', {
+        points: `${tip.x},${tip.y} ${bx + nx},${by + ny} ${bx - nx},${by - ny}`,
+        fill: '#222', stroke: '#222', 'stroke-width': 0.05, 'stroke-linejoin': 'round'
+      }, g);
+      commit();
+    }
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  });
+})();
+</script>
+</body>
+</html>
